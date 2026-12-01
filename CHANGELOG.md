@@ -1,8 +1,14 @@
 # 更新日志
 
-## Unreleased
+## v0.6.0 — 2026-12-01
 
-暂无。
+配套 STB v0.20.0。
+
+- `run --file DIGEST16` 替换旧 Base64 参数，读取本机一次性 UTF-8 单行命令文件，核对 SHA-256 前 16 位、格式与长度，删除成功后才提交 Core。并发仅消费一次，失败不自动重建重提。
+- bootstrap workflow 使用会话代码计算摘要与 path/content，通过 RDC 原生 write_file 传递原文，再一次 start_process(timeout_ms=1) 提交；收集原 PID，不使用 stdin。
+- 保持 Core 授权、去重和人工中断语义；补充 10 分钟策略复查引导及真实 ChatGPT/RDC file 模式验收。
+
+升级需同步更新两仓库；旧 --base64/--base64-chunks 调用不兼容。CLI/Adapter 新进程直接加载，Core 规则与长任务预算需重启 Bridge；MCP instructions 需重连。发布不等于运行实例已重启。
 
 ## v0.5.0 — 2026-11-17
 

@@ -8,7 +8,7 @@ from typing import Any, Sequence
 from .client import BridgeClient, BridgeError
 from .policy import bootstrap, compact_terminal, INPUT_SELECTION
 from .model_view import model_view
-from .command_input import decode_chunks, validate_command
+from .command_input import consume_file, validate_command
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,12 +23,11 @@ def build_parser() -> argparse.ArgumentParser:
     info_parser = commands.add_parser("info", help="查看指定会话状态和当前任务")
     info_parser.add_argument("session")
     run_parser = commands.add_parser("run", allow_abbrev=False, help="执行任务并观察结果",
-        description=INPUT_SELECTION + " 默认观察 60 秒，超时不停止任务；工具编码步骤见 bootstrap。")
+        description=INPUT_SELECTION + " 默认观察 60 秒，超时不停止任务；文件写入步骤见 bootstrap。")
     run_parser.add_argument("session")
     source = run_parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--text", help="单行命令；需要启动 Shell 正确引用")
-    source.add_argument("--base64-chunks", nargs="+", metavar="CHUNK_OR_DIGEST",
-                        help="空格分隔的 Base64 短段，最后一个参数为 16 位摘要")
+    source.add_argument("--file", metavar="DIGEST16", help="一次性命令文件的 16 位摘要，目录和写入示例见 bootstrap")
     run_parser.add_argument("--wait-ms", type=int, default=60000)
     run_parser.add_argument("--expected-duration-ms", type=int, default=10000)
     run_parser.add_argument("--resource-class", choices=("normal", "high_io", "full_scan"), default="normal")
@@ -59,8 +58,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def dispatch(args: argparse.Namespace, client: BridgeClient) -> dict[str, Any]:
     if args.command == "run":
-        if args.base64_chunks is not None:
-            text = decode_chunks(args.base64_chunks)
+        if args.file is not None:
+            text = consume_file(args.file)
         else:
             text = validate_command(args.text)
         pane = client.session(args.session)["pane"]

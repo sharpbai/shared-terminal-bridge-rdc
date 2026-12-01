@@ -17,7 +17,7 @@ class CurrentContractTest(unittest.TestCase):
             output = io.StringIO()
             with contextlib.redirect_stdout(output), self.assertRaises(SystemExit):
                 build_parser().parse_args([command, target, "--help"])
-            for term in ("200", "Unicode", "--base64", "--text", "反斜杠", "$"):
+            for term in ("200", "Unicode", "--file", "--text", "反斜杠", "$"):
                 self.assertIn(term, output.getvalue())
         result = bootstrap(RunClient(), "verify33")
         for command in ("run",):

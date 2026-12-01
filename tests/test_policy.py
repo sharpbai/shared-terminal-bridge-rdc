@@ -65,37 +65,48 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(job["recommended_action"], "STOP_CURRENT_EXECUTION_CHAIN")
 
     def test_workflow_guides_complete_task_path(self):
-        import base64
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patcher = patch("stb_rdc.command_input.COMMAND_DIR", Path(directory.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        def file_ref(text):
+            ref = hashlib.sha256(text.encode()).hexdigest()[:16]
+            (Path(directory.name) / (ref + ".cmd")).write_bytes(text.encode())
+            return ref
         import hashlib
         import shlex
         from stb_rdc.cli import run
         workflow = rdc_workflow("verify33")
         self.assertNotIn("existing_job", workflow["observe"])
         self.assertIn("实际遇到任务占用", workflow["handle_result"]["error"])
-        self.assertIn("代码执行工具", workflow["run_base64"]["encode"])
+        self.assertIn("write_file", workflow["run_file"]["write"])
         text = "printf '%s' '中文'"
-        for mode in ("run_text", "run_base64"):
+        for mode in ("run_text", "run_file"):
             self.assertEqual(workflow[mode]["call"]["tool"], "start_process")
             start = workflow[mode]["call"]["arguments"]
             self.assertEqual(start["timeout_ms"], 1)
             self.assertNotIn("interact_with_process", workflow[mode])
-            argv = shlex.split(start["command"].replace("CHUNK1 CHUNK2 ... DIGEST16", base64.b64encode(text.encode()).decode() + " " + hashlib.sha256(text.encode()).hexdigest()[:16]))[1:]
+            argv = shlex.split(start["command"].replace("DIGEST16", file_ref(text)))[1:]
             client = RunClient()
             run(argv, client)
             self.assertEqual([m for m, _ in client.calls], ["terminal_session_resolve", "terminal_run"])
-            if mode == "run_base64":
+            if mode == "run_file":
                 self.assertEqual(client.calls[-1][1]["text"], text)
 
     def test_workflow_quotes_session_name(self):
         import shlex
         workflow = rdc_workflow("ops space'quote")
-        for mode in ("run_text", "run_base64"):
+        for mode in ("run_text", "run_file"):
             self.assertEqual(shlex.split(workflow[mode]["call"]["arguments"]["command"])[2],
                              "ops space'quote")
 
     def test_input_selection_is_explicit_without_mcp_mixing(self):
         for term in ("200 个 Unicode 字符", "单引号", "双引号", "反斜杠",
-                     "反引号", "$", "其他情况用 stb-rdc run 会话名 --base64-chunks", "都是 run 的参数"):
+                     "反引号", "$", "其他情况用 --file", "都是 run 的参数"):
             self.assertIn(term, COMMAND_GUIDANCE)
         self.assertNotIn("MCP", COMMAND_GUIDANCE)
 

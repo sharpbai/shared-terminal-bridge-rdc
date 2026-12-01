@@ -1,5 +1,6 @@
 """STB task path expressed as concrete RDC process interactions."""
 import shlex
+from .command_input import command_directory
 
 
 def start_call(command: str) -> dict:
@@ -10,30 +11,25 @@ def start_call(command: str) -> dict:
 def rdc_workflow(name: str) -> dict:
     session = shlex.quote(name)
     return {
-        "usage": "run_text/run_base64 等是流程标签，不是命令。调用 RDC 对应的真实工具，把 arguments 填入参数；不要把 tool/arguments 整个对象当 command，不执行流程标签。示例正文替换为实际文本，PAYLOAD 为工具编码结果，JOB_ID 为 STB 返回值。pid 示例 12345 必须替换为 RDC 返回的实际数字，不传字符串。",
+        "usage": "run_text/run_file 等是流程标签，不是命令。调用 RDC 对应的真实工具，把 arguments 填入参数；不要把 tool/arguments 整个对象当 command，不执行流程标签。示例正文替换为实际文本，DIGEST16 为文件名摘要，JOB_ID 为 STB 返回值。pid 示例 12345 必须替换为 RDC 返回的实际数字，不传字符串。",
         "device": "使用同一已确认的 RDC 设备；设备不明确时先 list_devices。多台在线时每次 arguments 增加实际 deviceId，启动和收集保持一致；仅一台时可省略。工具使用当前实际命名空间，不固定前缀。",
         "observe": {
             "list_when_unknown": start_call("stb-rdc list"),
             "first": "未知会话名先 list，已知名称直接 bootstrap SESSION。本次 bootstrap 已包含终端画面，确认实际环境后执行，不重复 help/bootstrap/context。",
             "refresh": {"when": "人工操作、换机或画面不明时刷新；结果完整时不额外读取", **start_call(f"stb-rdc context {session}")},
         },
-        "choose_input": "按 transport.input_selection 选择 --text 或 --base64-chunks；两者仅是本地命令传输方式，最终都执行一次 Core run。只提交非交互 CLI 任务，优先程序的非交互参数；仅单行。遇到交互提示或 TUI 请人工操作，不通过新 run 发送回复或按键。",
+        "choose_input": "按 transport.input_selection 选择 --text 或 --file；两者仅是本地命令传输方式，最终都执行一次 Core run。只提交非交互 CLI 任务，优先程序的非交互参数；仅单行。遇到交互提示或 TUI 请人工操作，不通过新 run 发送回复或按键。",
         "run_text": {
             "call": start_call(f"stb-rdc run {session} --text 'df -h /'"),
             "then": "命令已提交，不再向 stdin 输入，不调用 interact_with_process。先使用启动返回的输出；结果未收齐按 collect 读取该 PID。外层 Shell 参数仍须正确引用。",
         },
-        "run_base64": {
-            "encode": "调用 ChatGPT 当前可用的代码执行工具，仅做文本编码，不执行目标命令。将核对的单行命令按下方脚本生成分段和摘要数组。不添加首尾换行。禁止手算；工具不可用时报告。",
-            "python_example": (
-                'import base64, hashlib, json\n'
-                'text = "printf \'%s\\\\n\' \'A read-only example for demonstrating short Base64 segments\'"  # 替换为已核对的单行命令\n'
-                'data = text.encode("utf-8")\n'
-                'parts = [base64.b64encode(data[i:i+72]).decode("ascii")\n'
-                '         for i in range(0, len(data), 72)]\n'
-                'print(json.dumps(parts + [hashlib.sha256(data).hexdigest()[:16]]))\n'
-            ),
-            "call": start_call(f"stb-rdc run {session} --base64-chunks CHUNK1 CHUNK2 ... DIGEST16"),
-            "then": "把 Python 输出数组的原始元素按顺序用空格连接，每个元素是一个独立参数，最后一个是摘要。只调用一次 start_process，timeout_ms=1。不要传整个 JSON 数组，不改写、修补或自动重试。输出未收齐按 collect 读取原 PID。",
+        "run_file": {
+            "command_directory": str(command_directory()),
+            "python_example": "import hashlib,json\ns=r\"\"\"printf example\"\"\"\n"
+                + f"print(json.dumps(dict(path={str(command_directory()) + '/'!r}+hashlib.sha256(s.encode()).hexdigest()[:16]+'.cmd',content=s),ensure_ascii=False))",
+            "write": "会话 Python 生成 path/content，用 RDC 原生 write_file(path=输出路径, content=原文, mode='rewrite') 写入。UTF-8，无尾随换行。已有同名文件先比对内容，相同复用，不同报告冲突。不要把 JSON 转义表示当正文，不通过 Shell 写文件。",
+            "call": start_call(f"stb-rdc run {session} --file DIGEST16"),
+            "then": "DIGEST16 为 Python 生成的文件名摘要。一次 start_process 提交，timeout_ms=1；校验通过后文件在提交 Core 前删除。结果不明先查原 PID 或 job，不重新创建文件重提。校验失败保留文件，删除失败禁止提交。",
         },
         "collect": {
             "call": {"tool": "read_process_output", "arguments": {"pid": 12345, "offset": 0, "timeout_ms": 3000}},

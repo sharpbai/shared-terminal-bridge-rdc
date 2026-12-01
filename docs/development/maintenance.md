@@ -14,7 +14,7 @@ STB-RDC 由 ChatGPT 的轻量级 Instant 会话经 RDC 调用，并配合 GitHub
 | `stb_rdc/policy.py` | bootstrap 汇总、输入选择引导、上下文裁剪 |
 | `stb_rdc/workflow.py` | 完整 RDC 操作路径、tool/arguments 参数模板、PID/deviceId 绑定 |
 | `stb_rdc/cli.py` | 参数解析与 STB API 的直接映射 |
-| `stb_rdc/command_input.py` | 严格 Base64 解码、UTF-8 和单行校验；无 stdin 接收模式 |
+| `stb_rdc/command_input.py` | 一次性命令文件消费、摘要/UTF-8/单行校验；无 stdin 接收模式 |
 | `tests/` | 无真实 RDC/STB/tmux 依赖的契约测试 |
 
 如果修改命令参数，只读 `cli.py` 和相应测试；修改 socket 错误，只读 `client.py`；修改输入选择或 bootstrap，只读 `policy.py`；修改 RDC 工具调用路径，只读 `workflow.py`。跨模块语义变化才需要同时阅读架构文档。
